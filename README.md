@@ -1,9 +1,9 @@
 # Automação de notícias do G1
 
-Projeto Node.js que automatiza a coleta da notícia mais recente do portal G1
-(g1.globo.com) utilizando Puppeteer em modo headless. As notícias coletadas são
-armazenadas em um banco de dados SQLite local (sem duplicatas) e screenshots da
-página acessada são salvos para posterior consulta.
+Projeto Node.js que automatiza a coleta dos três principais destaques e das demais
+notícias da página inicial do portal G1 (g1.globo.com) utilizando Puppeteer.
+As notícias coletadas são armazenadas em um banco de dados SQLite local (sem
+duplicatas) e screenshots da página acessada são salvos para posterior consulta.
 
 ## Objetivo
 
@@ -59,12 +59,45 @@ Ao final da execução, o terminal exibe um resumo com título, data de publica�
 link, status de armazenamento, total de notícias armazenadas, screenshots salvos
 e as últimas notícias do histórico.
 
+## Execução no Windows
+
+Os mesmos comandos funcionam no Windows (PowerShell ou CMD), sem misturar
+`node_modules` entre ambientes (execute `npm install` separadamente no Windows):
+
+```powershell
+npm start
+npm run start:visual
+```
+
+Modo visual (headed) no Windows:
+
+```powershell
+$env:HEADLESS = 'false'; node src/index.js
+# ou
+node src/index.js --visual
+```
+
+Se o Chrome não for encontrado automaticamente, informe o caminho do executável:
+
+```powershell
+$env:CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'; npm start
+```
+
+Requisitos:
+- Node.js 22.5+ (módulo nativo `node:sqlite`).
+- Google Chrome instalado (ou o Chromium baixado pelo Puppeteer).
+- Acesso à internet.
+
 ## Armazenamento das notícias
 
 - Banco local: `data/news.db` (SQLite).
-- Tabela `news` com colunas: `id`, `title`, `publication_date`, `url` (único),
-  `collected_at`.
-- O banco e a tabela são criados automaticamente na primeira execução.
+- Tabela `news` com colunas: `id`, `title`, `subtitle`, `content`,
+  `publication_date`, `url` (único), `is_highlight`, `collected_at`.
+- `is_highlight = 1` identifica os três principais destaques da home.
+- `publication_date` armazena a data/hora de publicação da notícia;
+  `collected_at` armazena a data/hora da coleta.
+- O banco e a tabela são criados automaticamente na primeira execução. Bancos
+  antigos são migrados automaticamente (colunas adicionadas sem perda de dados).
 - Antes de inserir, verifica-se se a URL já existe; notícias duplicadas não são
   inseridas, mantendo um histórico único.
 - É possível consultar as últimas notícias armazenadas (exibidas no resumo da

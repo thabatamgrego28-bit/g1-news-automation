@@ -65,7 +65,9 @@ Fluxo: `index.js` → `launchBrowser()` → `collectLatestNews(page)` → `colle
 - Modo de execução controlado por `HEADLESS` (padrão `true`/headless); `HEADLESS=false` abre o navegador visualmente. Em WSL, `DISPLAY` é configurado automaticamente para `:0` quando ausente. Configuração centralizada em `src/browser/puppeteer.js` (não duplicar).
 - Timeouts de navegação: 60s (goto), 20s (waitForSelector do feed), 10s (h1). Ajuste com cuidado.
 - Datas são formatadas para `pt-BR` no fuso `America/Sao_Paulo` via `Intl.DateTimeFormat`. Mantenha esse comportamento.
-- `collectNews` retorna `{ items, screenshots }` (atualmente 1 item em `items` ou `[]`); `collectLatestNews` consome apenas o primeiro item (`items[0]`).
+- `collectNews` retorna `{ items, screenshots }`. `items` contém os três principais destaques (com `isHighlight: true`) seguidos das demais notícias do feed (`isHighlight: false`), sem duplicatas. `collectLatestNews` processa todos os itens e expõe `highlights`/`regular`.
+- Tabela `news` possui colunas `subtitle`, `content`, `is_highlight` (além das anteriores); bancos antigos são migrados automaticamente em `initSchema`.
+- Execução visual multiplataforma via `node src/index.js --visual` (equivale a `HEADLESS=false`). Caminho do Chrome pode ser informado por `CHROME_PATH`/`PUPPETEER_EXECUTABLE_PATH`.
 - Screenshots são salvos em `screenshots/` com nomes contendo data/horário da captura.
 - Banco local em `data/news.db`; URL é identificador único (evita duplicatas).
 

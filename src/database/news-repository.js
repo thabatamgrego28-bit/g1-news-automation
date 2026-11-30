@@ -4,28 +4,52 @@ function newsExists(db, url) {
 }
 
 function insertNews(db, item) {
-  if (!item || !item.url) return { inserted: false };
+  if (!item || !item.url) return { inserted: false, updated: false };
 
-  if (newsExists(db, item.url)) {
-    return { inserted: false };
+  const collectedAt = item.collectedAt || new Date().toISOString();
+  const isHighlight = item.isHighlight ? 1 : 0;
+
+  const existing = db.prepare(
+    'SELECT id, title, subtitle, content, publication_date FROM news WHERE url = ?'
+  ).get(item.url);
+
+  if (existing) {
+    const title = item.title && String(item.title).trim() ? String(item.title).trim() : existing.title;
+    const subtitle = item.subtitle && String(item.subtitle).trim() ? String(item.subtitle).trim() : existing.subtitle;
+    const content = item.content && String(item.content).trim() ? String(item.content).trim() : existing.content;
+    const publicationDate = item.publicationDate && String(item.publicationDate).trim()
+      ? item.publicationDate
+      : existing.publication_date;
+
+    db.prepare(`
+      UPDATE news
+      SET title = ?, subtitle = ?, content = ?, publication_date = ?, is_highlight = ?, collected_at = ?
+      WHERE url = ?
+    `).run(title, subtitle, content, publicationDate, isHighlight, collectedAt, item.url);
+
+    return { inserted: false, updated: true, id: existing.id };
   }
 
   const stmt = db.prepare(`
-    INSERT INTO news (title, publication_date, url, collected_at)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO news (title, subtitle, content, publication_date, url, is_highlight, collected_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
   const result = stmt.run(
     item.title || '',
+    item.subtitle || null,
+    item.content || null,
     item.publicationDate || null,
     item.url,
-    item.collectedAt || new Date().toISOString(),
+    isHighlight,
+    collectedAt,
   );
-  return { inserted: result.changes > 0, id: result.lastInsertRowid };
+  return { inserted: result.changes > 0, updated: false, id: result.lastInsertRowid };
 }
 
 function getLatestNews(db, limit = 5) {
   const rows = db.prepare(`
-    SELECT id, title, publication_date AS publicationDate, url, collected_at AS collectedAt
+    SELECT id, title, subtitle, content, publication_date AS publicationDate, url,
+           is_highlight AS isHighlight, collected_at AS collectedAt
     FROM news
     ORDER BY collected_at DESC, id DESC
     LIMIT ?

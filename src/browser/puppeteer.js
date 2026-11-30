@@ -32,7 +32,7 @@ function resolveHeadless(optionHeadless) {
 }
 
 async function launchBrowser(options = {}) {
-  const { headless: optionHeadless, env: optionEnv, ...rest } = options;
+  const { headless: optionHeadless, env: optionEnv, executablePath: optionExecutablePath, ...rest } = options;
   const headless = resolveHeadless(optionHeadless);
 
   // Em ambientes WSL, o Chrome visual precisa de um display (WSLg fornece :0).
@@ -41,13 +41,25 @@ async function launchBrowser(options = {}) {
     env.DISPLAY = ':0';
   }
 
-  return puppeteer.launch({
+  // Permite informar o executável do Chrome (útil no Windows).
+  const executablePath = optionExecutablePath
+    || process.env.CHROME_PATH
+    || process.env.PUPPETEER_EXECUTABLE_PATH
+    || undefined;
+
+  const launchOptions = {
     headless,
     args: BASE_ARGS,
     env,
     ...rest,
     headless,
-  });
+  };
+
+  if (executablePath) {
+    launchOptions.executablePath = executablePath;
+  }
+
+  return puppeteer.launch(launchOptions);
 }
 
 module.exports = { launchBrowser, resolveHeadless, isWsl };
