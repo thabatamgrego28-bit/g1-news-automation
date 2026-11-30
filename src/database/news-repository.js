@@ -62,4 +62,14 @@ function countNews(db) {
   return row ? row.total : 0;
 }
 
-module.exports = { newsExists, insertNews, getLatestNews, countNews };
+function getHighlights(db) {
+  const rows = db.prepare(`
+    SELECT id, title, subtitle, content, publication_date AS publicationDate, url,
+           is_highlight AS isHighlight, collected_at AS collectedAt
+    FROM news
+    WHERE is_highlight = 1
+  `).all();
+  return rows;
+}
+
+module.exports = { newsExists, insertNews, getLatestNews, countNews, getHighlights };

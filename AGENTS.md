@@ -23,6 +23,10 @@ npm start
 # Executar em modo visual (headed)
 HEADLESS=false npm start
 # equivalente a: npm run start:visual
+
+# Consultar as três principais notícias do dia (apenas banco local, sem navegador)
+npm run principais
+# equivalente a: node src/principais.js
 ```
 
 Não há testes, lint ou build configurados. Valide manualmente executando `npm start` (requer acesso à internet e ao site do G1).

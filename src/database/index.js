@@ -1,5 +1,5 @@
 const { openDatabase, initSchema, closeDatabase, DEFAULT_DB_PATH } = require('./connection');
-const { newsExists, insertNews, getLatestNews, countNews } = require('./news-repository');
+const { newsExists, insertNews, getLatestNews, countNews, getHighlights } = require('./news-repository');
 
 module.exports = {
   openDatabase,
@@ -10,4 +10,5 @@ module.exports = {
   insertNews,
   getLatestNews,
   countNews,
+  getHighlights,
 };
