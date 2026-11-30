@@ -1,5 +1,6 @@
 const { launchBrowser } = require('./browser/puppeteer');
 const { collectLatestNews } = require('./services/news-collector');
+const readline = require('node:readline');
 
 async function main() {
   const visual = process.argv.includes('--visual') || process.argv.includes('--headed');
@@ -54,9 +55,39 @@ async function main() {
     }
 
     console.log('[Automação] Execução finalizada.');
+
+    if (visual && browser && browser.connected) {
+      console.log('');
+      console.log('[Automação] Navegador permanece aberto. Pressione Enter para encerrar (ou feche a janela do navegador).');
+      await waitForBrowserClose(browser);
+    }
   } finally {
-    if (browser) await browser.close();
+    if (browser && browser.connected) {
+      try { await browser.close(); } catch (e) { /* ignore */ }
+    }
   }
+}
+
+function waitForBrowserClose(browser) {
+  return new Promise((resolve) => {
+    let resolved = false;
+    const done = () => {
+      if (resolved) return;
+      resolved = true;
+      resolve();
+    };
+
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.on('line', () => { try { rl.close(); } catch (e) {} done(); });
+    rl.on('close', () => done());
+
+    const onDisconnected = () => { try { rl.close(); } catch (e) {} done(); };
+    try { browser.on('disconnected', onDisconnected); } catch (e) {}
+
+    const onSignal = () => { try { rl.close(); } catch (e) {} done(); };
+    process.on('SIGINT', onSignal);
+    process.on('SIGTERM', onSignal);
+  });
 }
 
 main().catch((error) => {
