@@ -59,6 +59,25 @@ Ao final da execução, o terminal exibe um resumo com título, data de publica�
 link, status de armazenamento, total de notícias armazenadas, screenshots salvos
 e as últimas notícias do histórico.
 
+### Coleta separada: destaques vs. demais notícias
+
+```bash
+npm run principais   # node src/principais.js
+npm run noticias     # node src/noticias.js
+```
+
+- `npm run principais`: coleta ao vivo no G1 **somente** os 3 destaques principais
+  da seção `.bstn-hl-mainitem`, extrai título/subtítulo/conteúdo/data/URL, salva
+  (upsert por URL, sem duplicatas) no mesmo SQLite e exibe **somente** esses 3
+  (título, subtítulo, data de publicação, link). Não identifica, visita, processa
+  nem salva as demais notícias `.feed-post`. Não depende de execução prévia de
+  `npm start`. Sempre headless.
+- `npm run noticias`: coleta ao vivo no G1 **somente** as demais notícias do feed
+  `.feed-post`, **sem** incluir os 3 destaques `.bstn-hl-mainitem`, extrai
+  título/subtítulo/conteúdo/data/URL, salva/atualiza no mesmo SQLite (upsert por
+  URL, sem duplicatas) e exibe as notícias coletadas nesta execução. Sempre headless.
+- `npm start` continua fazendo a coleta **completa** (3 destaques + demais).
+
 ## Execução no Windows
 
 Os mesmos comandos funcionam no Windows (PowerShell ou CMD), sem misturar
@@ -114,15 +133,19 @@ Requisitos:
 
 ```
 src/
-  index.js                     # Orquestração
+  index.js                     # Orquestração (npm start / npm run start:visual)
+  principais.js                # npm run principais — só destaques .bstn-hl-mainitem
+  noticias.js                  # npm run noticias — só demais notícias .feed-post
   browser/
     puppeteer.js               # launchBrowser(options)
   services/
     news-collector.js          # Coleta + formatação + persistência
+                               # collectLatestNews / collectAndSaveHighlights / collectAndSaveFeed / persistNewsItems
     screenshot.js              # Captura de screenshots
   sources/
     g1/
       index.js                 # Scraping do G1
+                               # collectNews (completa) / collectHighlights (só .bstn-hl-mainitem) / collectFeedNews (só .feed-post, sem destaques)
   database/
     connection.js              # Conexão e schema SQLite
     news-repository.js         # Operações de persistência

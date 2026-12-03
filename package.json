@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "start:visual": "node src/index.js --visual",
-    "principais": "node src/principais.js"
+    "principais": "node src/principais.js",
+    "noticias": "node src/noticias.js"
   },
   "engines": {
     "node": ">=22.5.0"

@@ -24,9 +24,15 @@ npm start
 HEADLESS=false npm start
 # equivalente a: npm run start:visual
 
-# Consultar as três principais notícias do dia (apenas banco local, sem navegador)
+# Coletar ao vivo no G1 SOMENTE os 3 destaques principais (.bstn-hl-mainitem),
+# salvar no SQLite e exibir só eles (headless; não depende de execução prévia de npm start)
 npm run principais
 # equivalente a: node src/principais.js
+
+# Coletar ao vivo no G1 SOMENTE as demais notícias do feed (.feed-post),
+# sem incluir os 3 destaques, salvar no SQLite e exibir as coletadas (headless)
+npm run noticias
+# equivalente a: node src/noticias.js
 ```
 
 Não há testes, lint ou build configurados. Valide manualmente executando `npm start` (requer acesso à internet e ao site do G1).
@@ -36,14 +42,16 @@ Não há testes, lint ou build configurados. Valide manualmente executando `npm 
 ```
 src/
   index.js                     # Orquestração: lança browser, chama coletor, imprime resumo
+  principais.js                # npm run principais — só destaques .bstn-hl-mainitem, salva e exibe só 3
+  noticias.js                  # npm run noticias — só demais notícias .feed-post, salva e exibe
   browser/
     puppeteer.js               # launchBrowser(options) — configuração do Puppeteer (headless, flags)
   services/
-    news-collector.js          # collectLatestNews(page, options) — coleta, formatação, persistência
+    news-collector.js          # collectLatestNews/collectAndSaveHighlights/collectAndSaveFeed + persistNewsItems — coleta, formatação, persistência
     screenshot.js              # captureScreenshot(page, options) — captura de screenshots
   sources/
     g1/
-      index.js                 # collectNews(page, options), G1_URL — scraping do G1
+      index.js                 # collectNews (completa) + collectHighlights (só .bstn-hl-mainitem) + collectFeedNews (só .feed-post, sem destaques), G1_URL — scraping do G1
   database/
     connection.js              # openDatabase/initSchema/closeDatabase — conexão SQLite
     news-repository.js         # newsExists/insertNews/getLatestNews/countNews
@@ -53,6 +61,8 @@ screenshots/                   # Capturas de tela — ignoradas no Git
 ```
 
 Fluxo: `index.js` → `launchBrowser()` → `collectLatestNews(page)` → `collectNews(page)` (G1, com screenshots) → formatação da data → persistência SQLite → retorno.
+
+Coletas separadas reutilizam o mesmo navegador, extração, screenshots e persistência: `principais.js`/`noticias.js` → `launchBrowser()` → `collectAndSaveHighlights(page)`/`collectAndSaveFeed(page)` → `collectHighlights(page)`/`collectFeedNews(page)` → `persistNewsItems(...)`. `principais` coleta só `.bstn-hl-mainitem`; `noticias` coleta só `.feed-post` excluindo os destaques.
 
 ## Convenções de código
 
@@ -69,7 +79,7 @@ Fluxo: `index.js` → `launchBrowser()` → `collectLatestNews(page)` → `colle
 - Modo de execução controlado por `HEADLESS` (padrão `true`/headless); `HEADLESS=false` abre o navegador visualmente. Em WSL, `DISPLAY` é configurado automaticamente para `:0` quando ausente. Configuração centralizada em `src/browser/puppeteer.js` (não duplicar).
 - Timeouts de navegação: 60s (goto), 20s (waitForSelector do feed), 10s (h1). Ajuste com cuidado.
 - Datas são formatadas para `pt-BR` no fuso `America/Sao_Paulo` via `Intl.DateTimeFormat`. Mantenha esse comportamento.
-- `collectNews` retorna `{ items, screenshots }`. `items` contém os três principais destaques (com `isHighlight: true`) seguidos das demais notícias do feed (`isHighlight: false`), sem duplicatas. `collectLatestNews` processa todos os itens e expõe `highlights`/`regular`.
+- `collectNews` retorna `{ items, screenshots }`. `items` contém os três principais destaques (com `isHighlight: true`) seguidos das demais notícias do feed (`isHighlight: false`), sem duplicatas. `collectLatestNews` processa todos os itens e expõe `highlights`/`regular`. As coletas separadas reutilizam os mesmos helpers e retornam `{ items, screenshots }`: `collectHighlights` traz só os 3 destaques `.bstn-hl-mainitem` (`isHighlight: true`, nunca toca `.feed-post`); `collectFeedNews` traz só `.feed-post` sem os destaques (`isHighlight: false`, exclui `.bstn-hl-mainitem` e URLs já vistas). `collectAndSaveHighlights`/`collectAndSaveFeed` persistem só o tipo coletado no mesmo SQLite (`persistNewsItems`, upsert por URL).
 - Tabela `news` possui colunas `subtitle`, `content`, `is_highlight` (além das anteriores); bancos antigos são migrados automaticamente em `initSchema`.
 - Execução visual multiplataforma via `node src/index.js --visual` (equivale a `HEADLESS=false`). Caminho do Chrome pode ser informado por `CHROME_PATH`/`PUPPETEER_EXECUTABLE_PATH`.
 - Screenshots são salvos em `screenshots/` com nomes contendo data/horário da captura.
