@@ -78,6 +78,24 @@ npm run noticias     # node src/noticias.js
   URL, sem duplicatas) e exibe as notícias coletadas nesta execução. Sempre headless.
 - `npm start` continua fazendo a coleta **completa** (3 destaques + demais).
 
+### Recuperação de conteúdo antigo
+
+```bash
+npm run preencher-conteudo
+```
+
+Preenche somente registros com conteúdo ausente, vazio ou curto, visitando a URL
+já armazenada e atualizando **apenas** a coluna `content`. Não cria registros,
+não apaga dados, não altera URL/título/data e não duplica notícias.
+
+Opções:
+
+```bash
+npm run preencher-conteudo -- --dry-run          # simula, sem gravar
+npm run preencher-conteudo -- --ids 1,2          # processa IDs específicos
+npm run preencher-conteudo -- --ids 19 --force   # substitui conteúdo válido já inspecionado
+```
+
 ## Execução no Windows
 
 Os mesmos comandos funcionam no Windows (PowerShell ou CMD), sem misturar
@@ -112,6 +130,8 @@ Requisitos:
 - Banco local: `data/news.db` (SQLite).
 - Tabela `news` com colunas: `id`, `title`, `subtitle`, `content`,
   `publication_date`, `url` (único), `is_highlight`, `collected_at`.
+- `content` armazena o texto integral da matéria obtido na página individual do
+  G1, sem menus, cotações, recomendações, player de vídeo, newsletter ou comentários.
 - `is_highlight = 1` identifica os três principais destaques da home.
 - `publication_date` armazena a data/hora de publicação da notícia;
   `collected_at` armazena a data/hora da coleta.
@@ -119,6 +139,8 @@ Requisitos:
   antigos são migrados automaticamente (colunas adicionadas sem perda de dados).
 - Antes de inserir, verifica-se se a URL já existe; notícias duplicadas não são
   inseridas, mantendo um histórico único.
+- Uma atualização nunca substitui um conteúdo válido por extração vazia, curta
+  ou muito menor. Registros novos só são criados com conteúdo válido.
 - É possível consultar as últimas notícias armazenadas (exibidas no resumo da
   execução).
 
@@ -136,11 +158,13 @@ src/
   index.js                     # Orquestração (npm start / npm run start:visual)
   principais.js                # npm run principais — só destaques .bstn-hl-mainitem
   noticias.js                  # npm run noticias — só demais notícias .feed-post
+  preencher-conteudo.js        # npm run preencher-conteudo — recupera conteúdo antigo
   browser/
     puppeteer.js               # launchBrowser(options)
   services/
     news-collector.js          # Coleta + formatação + persistência
                                # collectLatestNews / collectAndSaveHighlights / collectAndSaveFeed / persistNewsItems
+    content-utils.js           # Validação e proteção do conteúdo integral
     screenshot.js              # Captura de screenshots
   sources/
     g1/
@@ -148,7 +172,7 @@ src/
                                # collectNews (completa) / collectHighlights (só .bstn-hl-mainitem) / collectFeedNews (só .feed-post, sem destaques)
   database/
     connection.js              # Conexão e schema SQLite
-    news-repository.js         # Operações de persistência
+    news-repository.js         # Operações de persistência e atualização segura de conteúdo
     index.js                   # Barrel do módulo
 data/                          # Banco de dados local (ignorado no Git)
 screenshots/                   # Capturas de tela (ignoradas no Git)

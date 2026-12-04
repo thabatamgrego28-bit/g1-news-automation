@@ -1,11 +1,15 @@
 const G1_URL = 'https://g1.globo.com/';
 const { captureScreenshot } = require('../../services/screenshot');
+const { normalizeContent, isValidContent } = require('../../services/content-utils');
 
 // Seletores da estrutura da página inicial do G1.
 const HIGHLIGHT_SELECTOR = '.bstn-hl-mainitem';
 const HIGHLIGHT_TITLE_SELECTOR = '.bstn-hl-title';
 const FEED_SELECTOR = '.feed-post';
 const FEED_LINK_SELECTOR = 'a.feed-post-link';
+
+// Corpo da matéria na página individual. O primeiro seletor é o preferencial.
+const ARTICLE_BODY_SELECTOR = '.mc-article-body article, .mc-article-body, article';
 
 // Quantidade de destaques principais da seção de highlights do G1.
 const MAX_HIGHLIGHTS = 3;
@@ -81,17 +85,129 @@ async function extractArticleData(page) {
       }
     }
 
-    const contentSelectors = ['.mc-article-body', '.content-text', 'article', 'main'];
-    let content = null;
-    let maxLength = 0;
-    for (const selector of contentSelectors) {
-      for (const element of document.querySelectorAll(selector)) {
-        const text = (element.innerText || '').trim().replace(/\s+\n{3,}/g, '\n\n');
-        if (text.length > maxLength) {
-          maxLength = text.length;
-          content = text;
+    // Remove blocos que não fazem parte do texto da matéria: scripts, anúncios,
+    // player de vídeo, newsletter, comentários, recomendações e chamadas de app.
+    const CONTENT_REMOVE_SELECTORS = [
+      'script, style, noscript, iframe, video, audio, svg, canvas, form, button',
+      'nav, aside, footer',
+      '[data-block-type="ads"], .content-ads, glb-ad, [class*="tag-manager-publicidade"], [class*="publicidade"]',
+      '[data-block-type="backstage-video"], .cxm-block-video, [class*="video-rec"], .clappr-player, bs-player, [class*="player"], .dfp-ad-overlay, .dai-ad-container',
+      '[data-block-type="multicontent-podcast"], .podcast-container',
+      '.mc-column.newsletter-g1, [class*="newsletter"], .mc-column.comments, .mc-column.entities',
+      '[data-mrf-recirculation*="Entidades"]',
+      '.show-multicontent-block-container, [data-block-type*="mini-post"]',
+      '[data-mc-preferred-source-position], [class*="preferred-source"]',
+    ];
+
+    // `ul[data-mrf-recirculation="Matéria - Leia Também (Lista)"]` também é usado
+    // em listas reais da matéria (com <strong> e explicações). Remove apenas as
+    // listas que são de fato recomendação: CTA, "Leia também" ou só links externos.
+    const listText = (element) => (element.innerText || element.textContent || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const isRecommendationList = (list) => {
+      const text = listText(list);
+      if (/^(leia|veja|saiba)\s+também/i.test(text)) return true;
+      if (/clique aqui|siga o canal|entre no grupo|baixe o app|sugestão de reportagem/i.test(text)) return true;
+
+      const items = Array.from(list.querySelectorAll('li'));
+      if (items.length === 0) return false;
+
+      return items.every((item) => {
+        const anchors = item.querySelectorAll('a');
+        if (anchors.length !== 1) return false;
+
+        const anchorText = listText(anchors[0]);
+        if (!anchorText || listText(item).length > anchorText.length + 5) return false;
+
+        // Links internos (âncoras do índice da própria matéria) não são recomendação.
+        try {
+          const target = new URL(anchors[0].href, window.location.href);
+          return target.pathname !== window.location.pathname;
+        } catch {
+          return false;
+        }
+      });
+    };
+
+    const NOISE_LINE_PATTERNS = [
+      /^(leia|veja|saiba)\s+também:?$/i,
+      /^(?:📱|✅|➡️)?\s*baixe o app do g1\b/i,
+      /^(?:✅|➡️)?\s*clique aqui para seguir o canal\b/i,
+      /^(?:✅|➡️)?\s*siga o g1\b/i,
+    ];
+
+    const normalizeText = (value) => (value || '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+
+    // Clona o nó para remover apenas os blocos externos à matéria, sem alterar a página.
+    const extractCleanText = (root) => {
+      if (!root) return null;
+
+      const clone = root.cloneNode(true);
+      for (const selector of CONTENT_REMOVE_SELECTORS) {
+        for (const element of clone.querySelectorAll(selector)) {
+          element.remove();
         }
       }
+
+      // O atributo `data-mrf-recirculation` é adicionado pelo JS depois do
+      // carregamento; por isso avaliamos todas as listas do corpo.
+      for (const list of clone.querySelectorAll('ul.content-unordered-list, ul[data-mrf-recirculation]')) {
+        if (isRecommendationList(list)) list.remove();
+      }
+
+      // innerText é calculado corretamente apenas com o nó conectado ao documento.
+      const holder = document.createElement('div');
+      holder.style.cssText = 'position:absolute;left:-99999px;top:0;width:800px;';
+      holder.appendChild(clone);
+      document.body.appendChild(holder);
+
+      const raw = clone.innerText || clone.textContent || '';
+      holder.remove();
+
+      const keptLines = [];
+      let previousWasBlank = false;
+      for (const rawLine of raw.split('\n')) {
+        const line = rawLine.trim();
+        if (!line) {
+          if (keptLines.length > 0 && !previousWasBlank) keptLines.push('');
+          previousWasBlank = true;
+          continue;
+        }
+        previousWasBlank = false;
+        if (NOISE_LINE_PATTERNS.some((pattern) => pattern.test(line))) continue;
+        keptLines.push(line);
+      }
+
+      return normalizeText(keptLines.join('\n'));
+    };
+
+    // Prioriza o corpo real da matéria; nunca escolhe `main`/`body` por tamanho.
+    const contentRoots = [
+      document.querySelector('.mc-article-body article'),
+      document.querySelector('.mc-article-body'),
+      document.querySelector('article'),
+    ];
+
+    let content = null;
+    for (const root of contentRoots) {
+      const text = extractCleanText(root);
+      if (!text) continue;
+      content = text;
+      if (text.length >= 200) break;
+    }
+
+    // Fallback: junta apenas os parágrafos do corpo quando não há container reconhecido.
+    if (!content) {
+      const paragraphs = Array.from(document.querySelectorAll('.content-text'))
+        .map((element) => normalizeText(element.innerText || ''))
+        .filter(Boolean);
+      content = paragraphs.length ? normalizeText(paragraphs.join('\n\n')) : null;
     }
 
     return { title, subtitle, publicationDate, content };
@@ -204,8 +320,18 @@ async function processNewsList(page, list, { capture, screenshotsDir, screenshot
     try {
       await page.goto(news.url, { waitUntil: 'domcontentloaded', timeout: NAVIGATION_TIMEOUT_MS });
       await page.waitForSelector('h1', { timeout: ARTICLE_TIMEOUT_MS }).catch(() => {});
+      await page.waitForSelector(ARTICLE_BODY_SELECTOR, { timeout: ARTICLE_TIMEOUT_MS }).catch(() => {});
 
-      const extracted = await extractArticleData(page);
+      let extracted = await extractArticleData(page);
+
+      // Uma segunda tentativa curta cobre casos de renderização tardia do corpo.
+      if (!isValidContent(extracted.content)) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const retried = await extractArticleData(page);
+        if (isValidContent(retried.content) || !extracted.content) {
+          extracted = retried;
+        }
+      }
 
       if (!extracted.title || !news.url) {
         console.error('[G1] Campos obrigatórios vazios; notícia não processada:', news.url);
@@ -221,17 +347,23 @@ async function processNewsList(page, list, { capture, screenshotsDir, screenshot
       }
 
       const title = extracted.title || news.title;
+      const content = isValidContent(extracted.content) ? normalizeContent(extracted.content) : null;
       const item = {
         title,
         subtitle: extracted.subtitle,
-        content: extracted.content,
+        content,
         publicationDate: extracted.publicationDate,
         url: news.url,
         isHighlight: news.isHighlight,
       };
 
-      if (!item.content || !item.publicationDate) {
-        console.error('[G1] Extração incompleta (conteúdo ou data ausentes):', item.url);
+      if (!item.content) {
+        console.error('[G1] Notícia ignorada por conteúdo inválido/incompleto:', item.url);
+        continue;
+      }
+
+      if (!item.publicationDate) {
+        console.error('[G1] Data de publicação ausente; conteúdo será mantido:', item.url);
       }
 
       items.push(item);
@@ -351,5 +483,6 @@ module.exports = {
   G1_URL,
   HIGHLIGHT_SELECTOR,
   FEED_SELECTOR,
+  ARTICLE_BODY_SELECTOR,
   MAX_HIGHLIGHTS,
 };

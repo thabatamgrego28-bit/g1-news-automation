@@ -65,6 +65,7 @@ async function persistNewsItems(items, options = {}) {
   const itemResults = [];
   let insertedCount = 0;
   let updatedCount = 0;
+  let skippedCount = 0;
 
   let db;
   try {
@@ -97,6 +98,11 @@ async function persistNewsItems(items, options = {}) {
       } else if (result.updated) {
         updatedCount += 1;
         if (!quiet) console.log(`[Coletor] Notícia já existente (dados atualizados): ${newsItem.title}`);
+      } else if (result.skipped) {
+        skippedCount += 1;
+        if (!quiet) {
+          console.error(`[Coletor] Notícia não salva por conteúdo inválido/incompleto: ${newsItem.title}`);
+        }
       } else {
         if (!quiet) console.log(`[Coletor] Notícia já existente (sem alterações): ${newsItem.title}`);
       }
@@ -110,7 +116,7 @@ async function persistNewsItems(items, options = {}) {
     closeDatabase(db);
   }
 
-  return { insertedCount, updatedCount, itemResults, recent, totalStored };
+  return { insertedCount, updatedCount, skippedCount, itemResults, recent, totalStored };
 }
 
 function buildCollectResult(collected, persisted) {
@@ -130,6 +136,7 @@ function buildCollectResult(collected, persisted) {
     updated: latestResult.updated,
     insertedCount: persisted.insertedCount,
     updatedCount: persisted.updatedCount,
+    skippedCount: persisted.skippedCount,
     screenshots,
     recent: persisted.recent,
     totalStored: persisted.totalStored,

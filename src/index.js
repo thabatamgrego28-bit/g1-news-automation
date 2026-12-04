@@ -33,6 +33,9 @@ async function main() {
     console.log(`Demais notícias: ${result.regular ? result.regular.length : 0}`);
     console.log(`Novas notícias armazenadas: ${result.insertedCount}`);
     console.log(`Notícias já existentes (atualizadas): ${result.updatedCount}`);
+    if (result.skippedCount) {
+      console.log(`Notícias ignoradas (conteúdo inválido/incompleto): ${result.skippedCount}`);
+    }
     console.log(`Total de notícias armazenadas: ${result.totalStored}`);
 
     if (result.screenshots && result.screenshots.length) {

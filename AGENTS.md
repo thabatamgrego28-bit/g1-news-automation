@@ -33,6 +33,12 @@ npm run principais
 # sem incluir os 3 destaques, salvar no SQLite e exibir as coletadas (headless)
 npm run noticias
 # equivalente a: node src/noticias.js
+
+# Recuperar conteúdo ausente/vazio/curto de registros antigos, atualizando
+# SOMENTE a coluna content (sem inserir, apagar ou duplicar notícias)
+npm run preencher-conteudo
+# equivalente a: node src/preencher-conteudo.js
+# opções: --dry-run, --ids 1,2, --force (exige --ids), --limit N
 ```
 
 Não há testes, lint ou build configurados. Valide manualmente executando `npm start` (requer acesso à internet e ao site do G1).
@@ -44,17 +50,19 @@ src/
   index.js                     # Orquestração: lança browser, chama coletor, imprime resumo
   principais.js                # npm run principais — só destaques .bstn-hl-mainitem, salva e exibe só 3
   noticias.js                  # npm run noticias — só demais notícias .feed-post, salva e exibe
+  preencher-conteudo.js        # npm run preencher-conteudo — recupera conteúdo antigo com segurança
   browser/
     puppeteer.js               # launchBrowser(options) — configuração do Puppeteer (headless, flags)
   services/
     news-collector.js          # collectLatestNews/collectAndSaveHighlights/collectAndSaveFeed + persistNewsItems — coleta, formatação, persistência
+    content-utils.js           # normalizeContent/isValidContent/shouldReplaceContent — validação e proteção do conteúdo
     screenshot.js              # captureScreenshot(page, options) — captura de screenshots
   sources/
     g1/
       index.js                 # collectNews (completa) + collectHighlights (só .bstn-hl-mainitem) + collectFeedNews (só .feed-post, sem destaques), G1_URL — scraping do G1
   database/
     connection.js              # openDatabase/initSchema/closeDatabase — conexão SQLite
-    news-repository.js         # newsExists/insertNews/getLatestNews/countNews
+    news-repository.js         # insertNews/getLatestNews/countNews/getNewsMissingContent/getNewsByIds/updateNewsContent
     index.js                   # Barrel do módulo de banco
 data/                          # Banco de dados local (news.db) — ignorado no Git
 screenshots/                   # Capturas de tela — ignoradas no Git
@@ -81,6 +89,8 @@ Coletas separadas reutilizam o mesmo navegador, extração, screenshots e persis
 - Datas são formatadas para `pt-BR` no fuso `America/Sao_Paulo` via `Intl.DateTimeFormat`. Mantenha esse comportamento.
 - `collectNews` retorna `{ items, screenshots }`. `items` contém os três principais destaques (com `isHighlight: true`) seguidos das demais notícias do feed (`isHighlight: false`), sem duplicatas. `collectLatestNews` processa todos os itens e expõe `highlights`/`regular`. As coletas separadas reutilizam os mesmos helpers e retornam `{ items, screenshots }`: `collectHighlights` traz só os 3 destaques `.bstn-hl-mainitem` (`isHighlight: true`, nunca toca `.feed-post`); `collectFeedNews` traz só `.feed-post` sem os destaques (`isHighlight: false`, exclui `.bstn-hl-mainitem` e URLs já vistas). `collectAndSaveHighlights`/`collectAndSaveFeed` persistem só o tipo coletado no mesmo SQLite (`persistNewsItems`, upsert por URL).
 - Tabela `news` possui colunas `subtitle`, `content`, `is_highlight` (além das anteriores); bancos antigos são migrados automaticamente em `initSchema`.
+- `content` guarda o texto integral da matéria. A extração prioriza `.mc-article-body article` e remove scripts, anúncios, player de vídeo, newsletter, comentários, recomendações e CTAs. `src/services/content-utils.js` valida tamanho/palavras e impede que conteúdo válido seja substituído por extração vazia, curta ou muito menor.
+- Registros novos só são inseridos com `content` válido; upsert continua por URL (sem duplicatas). `npm run preencher-conteudo` recupera registros antigos atualizando SOMENTE `content`; `--ids` seleciona registros inspecionados e `--force` permite substituir conteúdo válido apenas nesse caso.
 - Execução visual multiplataforma via `node src/index.js --visual` (equivale a `HEADLESS=false`). Caminho do Chrome pode ser informado por `CHROME_PATH`/`PUPPETEER_EXECUTABLE_PATH`.
 - Screenshots são salvos em `screenshots/` com nomes contendo data/horário da captura.
 - Banco local em `data/news.db`; URL é identificador único (evita duplicatas).
